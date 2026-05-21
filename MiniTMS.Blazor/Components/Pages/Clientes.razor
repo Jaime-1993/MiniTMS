@@ -1,0 +1,111 @@
+@page "/clientes"
+@using MiniTMS.Blazor.Models
+@inject IHttpClientFactory HttpClientFactory
+
+<h3>Gestão de Clientes</h3>
+
+<!-- Formulário para adicionar novo cliente -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5>Adicionar Novo Cliente</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <input type="text" class="form-control" placeholder="Nome" @bind="newClient.Name" />
+            </div>
+            <div class="col-md-3">
+                <input type="email" class="form-control" placeholder="Email" @bind="newClient.Email" />
+            </div>
+            <div class="col-md-2">
+                <input type="text" class="form-control" placeholder="Telefone" @bind="newClient.Phone" />
+            </div>
+            <div class="col-md-3">
+                <input type="text" class="form-control" placeholder="Morada" @bind="newClient.Address" />
+            </div>
+            <div class="col-md-1">
+                <button class="btn btn-primary" @onclick="AddClient" disabled="@isAdding">
+                    @(isAdding ? "A adicionar..." : "Adicionar")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabela de clientes -->
+@if (clients == null)
+{
+    <p><em>Carregando...</em></p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nome</th>
+                <th>Email</th>
+                <th>Telefone</th>
+                <th>Morada</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var client in clients)
+            {
+                <tr>
+                    <td>@client.Id</td>
+                    <td>@client.Name</td>
+                    <td>@client.Email</td>
+                    <td>@client.Phone</td>
+                    <td>@client.Address</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ClientDto>? clients;
+    private CreateClientDto newClient = new();
+    private bool isAdding = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClients();
+    }
+
+    private async Task LoadClients()
+    {
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        try
+        {
+            clients = await client.GetFromJsonAsync<List<ClientDto>>("/api/clients");
+        }
+        catch
+        {
+            clients = new List<ClientDto>();
+        }
+        StateHasChanged();
+    }
+
+    private async Task AddClient()
+    {
+        if (string.IsNullOrWhiteSpace(newClient.Name))
+            return;
+
+        isAdding = true;
+        StateHasChanged();
+
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        var response = await client.PostAsJsonAsync("/api/clients", newClient);
+
+        if (response.IsSuccessStatusCode)
+        {
+            newClient = new CreateClientDto();
+            await LoadClients();
+        }
+
+        isAdding = false;
+        StateHasChanged();
+    }
+}

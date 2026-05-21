@@ -1,0 +1,57 @@
+@page "/dashboard"
+@using MiniTMS.Blazor.Models
+@inject IHttpClientFactory HttpClientFactory
+
+<h3>Dashboard de Encomendas</h3>
+
+@if (summary == null)
+{
+    <p><em>Carregando...</em></p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card text-white bg-primary mb-3">
+                <div class="card-header">Pendentes</div>
+                <div class="card-body">
+                    <h1 class="card-title">@summary.Pending</h1>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-warning mb-3">
+                <div class="card-header">Em Trânsito</div>
+                <div class="card-body">
+                    <h1 class="card-title">@summary.InTransit</h1>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-white bg-success mb-3">
+                <div class="card-header">Entregues</div>
+                <div class="card-body">
+                    <h1 class="card-title">@summary.Delivered</h1>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardSummaryDto? summary;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        try
+        {
+            summary = await client.GetFromJsonAsync<DashboardSummaryDto>("/api/dashboard/summary");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Erro ao carregar dashboard: {ex.Message}");
+            summary = new DashboardSummaryDto { Pending = 0, InTransit = 0, Delivered = 0 };
+        }
+    }
+}

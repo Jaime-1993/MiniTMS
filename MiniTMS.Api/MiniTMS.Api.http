@@ -1,0 +1,6 @@
+@MiniTMS.Api_HostAddress = http://localhost:5090
+
+GET {{MiniTMS.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

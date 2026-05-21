@@ -1,0 +1,106 @@
+@page "/transportadoras"
+@using MiniTMS.Blazor.Models
+@inject IHttpClientFactory HttpClientFactory
+
+<h3>Gestão de Transportadoras</h3>
+
+<!-- Formulário para adicionar nova transportadora -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5>Adicionar Transportadora</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-4">
+                <input type="text" class="form-control" placeholder="Nome" @bind="newCarrier.Name" />
+            </div>
+            <div class="col-md-3">
+                <input type="text" class="form-control" placeholder="Matrícula" @bind="newCarrier.VehiclePlate" />
+            </div>
+            <div class="col-md-3">
+                <input type="number" class="form-control" step="0.01" placeholder="Peso Máximo (kg)" @bind="newCarrier.MaxWeightKg" />
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary" @onclick="AddCarrier" disabled="@isAdding">
+                    @(isAdding ? "A adicionar..." : "Adicionar")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tabela de transportadoras -->
+@if (carriers == null)
+{
+    <p><em>Carregando...</em></p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nome</th>
+                <th>Matrícula</th>
+                <th>Peso Máximo (kg)</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var carrier in carriers)
+            {
+                <tr>
+                    <td>@carrier.Id</td>
+                    <td>@carrier.Name</td>
+                    <td>@carrier.VehiclePlate</td>
+                    <td>@carrier.MaxWeightKg</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<CarrierDto>? carriers;
+    private CreateCarrierDto newCarrier = new();
+    private bool isAdding = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCarriers();
+    }
+
+    private async Task LoadCarriers()
+    {
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        try
+        {
+            carriers = await client.GetFromJsonAsync<List<CarrierDto>>("/api/carriers");
+        }
+        catch
+        {
+            carriers = new List<CarrierDto>();
+        }
+        StateHasChanged();
+    }
+
+    private async Task AddCarrier()
+    {
+        if (string.IsNullOrWhiteSpace(newCarrier.Name))
+            return;
+
+        isAdding = true;
+        StateHasChanged();
+
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        var response = await client.PostAsJsonAsync("/api/carriers", newCarrier);
+
+        if (response.IsSuccessStatusCode)
+        {
+            newCarrier = new CreateCarrierDto();
+            await LoadCarriers();
+        }
+
+        isAdding = false;
+        StateHasChanged();
+    }
+}

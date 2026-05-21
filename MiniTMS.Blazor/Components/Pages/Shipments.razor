@@ -1,0 +1,288 @@
+@page "/encomendas"
+@using MiniTMS.Blazor.Models
+@inject IHttpClientFactory HttpClientFactory
+
+<h3>Gestão de Encomendas</h3>
+
+<!-- Filtros -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5>Filtros</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <label>Estado</label>
+                <select class="form-control" @bind="filterStatus">
+                    <option value="">Todos</option>
+                    <option value="Pending">Pendente</option>
+                    <option value="InTransit">Em Trânsito</option>
+                    <option value="Delivered">Entregue</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label>Cliente</label>
+                <select class="form-control" @bind="filterClientId">
+                    <option value="">Todos</option>
+                    @foreach (var client in clientsList)
+                    {
+                        <option value="@client.Id">@client.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label>Data Início</label>
+                <input type="date" class="form-control" @bind="filterFrom" />
+            </div>
+            <div class="col-md-3">
+                <label>Data Fim</label>
+                <input type="date" class="form-control" @bind="filterTo" />
+            </div>
+        </div>
+        <div class="row mt-3">
+            <div class="col-md-12">
+                <button class="btn btn-primary" @onclick="ApplyFilters">Aplicar Filtros</button>
+                <button class="btn btn-secondary ms-2" @onclick="ClearFilters">Limpar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Formulário de criação -->
+<div class="card mb-4">
+    <div class="card-header">
+        <h5>Nova Encomenda</h5>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-3">
+                <label>Cliente</label>
+                <select class="form-control" @bind="newShipment.ClientId">
+                    <option value="">Selecione</option>
+                    @foreach (var client in clientsList)
+                    {
+                        <option value="@client.Id">@client.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label>Origem</label>
+                <input type="text" class="form-control" @bind="newShipment.Origin" />
+            </div>
+            <div class="col-md-2">
+                <label>Destino</label>
+                <input type="text" class="form-control" @bind="newShipment.Destination" />
+            </div>
+            <div class="col-md-2">
+                <label>Peso (kg)</label>
+                <input type="number" class="form-control" step="0.01" @bind="newShipment.WeightKg" />
+            </div>
+            <div class="col-md-2">
+                <label>Valor (€)</label>
+                <input type="number" class="form-control" step="0.01" @bind="newShipment.Value" />
+            </div>
+            <div class="col-md-1 align-self-end">
+                <button class="btn btn-success" @onclick="CreateShipment" disabled="@isCreating">
+                    @(isCreating ? "A criar..." : "Criar")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Listagem de encomendas -->
+@if (shipments == null)
+{
+    <p><em>Carregando...</em></p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Cliente</th>
+                <th>Origem</th>
+                <th>Destino</th>
+                <th>Peso (kg)</th>
+                <th>Valor (€)</th>
+                <th>Estado</th>
+                <th>Data Criação</th>
+                <th>Ações</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var shipment in shipments)
+            {
+                <tr>
+                    <td>@shipment.Id</td>
+                    <td>@shipment.ClientName</td>
+                    <td>@shipment.Origin</td>
+                    <td>@shipment.Destination</td>
+                    <td>@shipment.WeightKg</td>
+                    <td>@shipment.Value.ToString("C")</td>
+                    <td>
+                        <span class="badge @GetStatusBadgeClass(shipment.Status)">
+                            @GetStatusText(shipment.Status)
+                        </span>
+                    </td>
+                    <td>@shipment.CreatedAt.ToShortDateString()</td>
+                    <td>
+                        @if (shipment.Status == "Pending")
+                        {
+                            <button class="btn btn-sm btn-warning" @onclick='() => UpdateStatus(shipment.Id, "InTransit")'>
+                                Em Trânsito
+                            </button>
+                        }
+                        else if (shipment.Status == "InTransit")
+                        {
+                            <button class="btn btn-sm btn-success" @onclick='() => UpdateStatus(shipment.Id, "Delivered")'>
+                                Entregar
+                            </button>
+                        }
+                        else
+                        {
+                            <span>---</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ShipmentDto>? shipments;
+    private List<ClientDto> clientsList = new();
+    private CreateShipmentDto newShipment = new();
+    private bool isCreating = false;
+
+    // Filtros
+    private string filterStatus = "";
+    private int? filterClientId = null;
+    private DateTime? filterFrom = null;
+    private DateTime? filterTo = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadClients();
+        await LoadShipments();
+    }
+
+    private async Task LoadClients()
+    {
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        try
+        {
+            clientsList = await client.GetFromJsonAsync<List<ClientDto>>("/api/clients") ?? new();
+        }
+        catch
+        {
+            clientsList = new();
+        }
+        StateHasChanged();
+    }
+
+    private async Task LoadShipments()
+    {
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        var url = "/api/shipments?";
+
+        if (!string.IsNullOrEmpty(filterStatus))
+            url += $"status={filterStatus}&";
+        if (filterClientId.HasValue)
+            url += $"clientId={filterClientId}&";
+        if (filterFrom.HasValue)
+            url += $"from={filterFrom.Value:yyyy-MM-dd}&";
+        if (filterTo.HasValue)
+            url += $"to={filterTo.Value:yyyy-MM-dd}&";
+
+        // Remove trailing '&' or '?'
+        url = url.TrimEnd('&', '?');
+
+        try
+        {
+            shipments = await client.GetFromJsonAsync<List<ShipmentDto>>(url) ?? new();
+        }
+        catch
+        {
+            shipments = new();
+        }
+        StateHasChanged();
+    }
+
+    private async Task CreateShipment()
+    {
+        if (newShipment.ClientId == 0 || string.IsNullOrWhiteSpace(newShipment.Origin) || string.IsNullOrWhiteSpace(newShipment.Destination))
+            return;
+
+        isCreating = true;
+        StateHasChanged();
+
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        var response = await client.PostAsJsonAsync("/api/shipments", newShipment);
+
+        if (response.IsSuccessStatusCode)
+        {
+            newShipment = new CreateShipmentDto(); // limpa formulário
+            await LoadShipments(); // recarrega lista
+        }
+
+        isCreating = false;
+        StateHasChanged();
+    }
+
+    private async Task UpdateStatus(int shipmentId, string newStatus)
+    {
+        var updateDto = new UpdateShipmentDto { Status = newStatus };
+        var client = HttpClientFactory.CreateClient("ApiClient");
+        var response = await client.PutAsJsonAsync($"/api/shipments/{shipmentId}", updateDto);
+
+        if (response.IsSuccessStatusCode)
+        {
+            await LoadShipments(); // recarrega para atualizar estado
+        }
+        else
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            Console.WriteLine($"Erro ao atualizar status: {error}");
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        await LoadShipments();
+    }
+
+    private async Task ClearFilters()
+    {
+        filterStatus = "";
+        filterClientId = null;
+        filterFrom = null;
+        filterTo = null;
+        await LoadShipments();
+        StateHasChanged();
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Pending" => "bg-secondary",
+            "InTransit" => "bg-warning text-dark",
+            "Delivered" => "bg-success",
+            _ => "bg-light"
+        };
+    }
+
+    private string GetStatusText(string status)
+    {
+        return status switch
+        {
+            "Pending" => "Pendente",
+            "InTransit" => "Em Trânsito",
+            "Delivered" => "Entregue",
+            _ => status
+        };
+    }
+}
